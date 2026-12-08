@@ -140,8 +140,9 @@ void rrotbits_buf (char *buf, int count)
 
 #define ROUNDS 11
 
-void enc_buf (char *buf)
+void enc_buf (char *restrict in, char *restrict buf)
 {
+  memcpy(buf, in, KLEN);
   for (int i = 0; i < ROUNDS; i++) {
     apply_xor(buf);
     diff_buf(buf);
@@ -151,8 +152,9 @@ void enc_buf (char *buf)
   }
 }
 
-void dec_buf (char *buf)
+void dec_buf (char *restrict in, char *restrict buf)
 {
+  memcpy(buf, in, KLEN);
   for (int i = ROUNDS - 1; i >= 0; i--) {
     if (i & 1) lrotbits_buf(buf, i);
     else       rrotbits_buf(buf, i);
@@ -167,10 +169,79 @@ void dec_buf (char *buf)
 
 
 
+/* ============================= CBC-LIKE THINGY */
+
+void gen_initvec (char *buf)
+{
+  if (getrandom(buf, KLEN, 0) != KLEN) {
+    perror("getrandom failed");
+    exit(1);
+  }
+}
+
+void xor_block (char *prev, char *curr)
+{
+  for (int i = 0; i < KLEN; i++)
+    curr[i] ^= prev[i];
+}
+
+
+
+
+
+
+
 
 /* ============================= FILE-LEVEL ENCODE/DECODE */
 
 char magic[8] = "SCRAMBLE"; // first 8 bytes
+
+
+void copy_meta (char *meta_buf, size_t size, char *name)
+{
+  meta_buf[8]  =  size        & 0xff;
+  meta_buf[9]  = (size >> 8)  & 0xff;
+  meta_buf[10] = (size >> 16) & 0xff;
+  meta_buf[11] = (size >> 24) & 0xff;
+  meta_buf[12] = (size >> 32) & 0xff;
+  meta_buf[13] = (size >> 40) & 0xff;
+  meta_buf[14] = (size >> 48) & 0xff;
+  meta_buf[15] = (size >> 56) & 0xff;
+  // write name
+  char *c = name;
+  for (int i = 16; i < KLEN - 16; i++) {
+                          //  ^^^ still include some random bytes
+    char ch = *c++;
+    meta_buf[i] = ch;
+    if (ch == '\0')
+      break;
+    // truncate name if too long
+    if (i == (KLEN - 1))
+      meta_buf[i] = '\0';
+  }
+  fprintf(stderr, "%s (%"PRIu64" bytes)\n", name, size);
+}
+
+void read_meta (char *meta_buf, size_t *size_v, char **name_v)
+{
+  uint64_t size = 0;
+  size |=           meta_buf[8];
+  size |=           meta_buf[9]  << 8;
+  size |=           meta_buf[10] << 16;
+  size |=           meta_buf[11] << 24;
+  size |= (uint64_t)meta_buf[12] << 32;
+  size |= (uint64_t)meta_buf[13] << 40;
+  size |= (uint64_t)meta_buf[14] << 48;
+  size |= (uint64_t)meta_buf[15] << 56;
+  char *name = meta_buf + 16;
+  // copy to pointers
+  if (size_v) *size_v = size;
+  if (name_v) *name_v = name;
+  fprintf(stderr, "%s (%"PRIu64" bytes)\n", name, size);
+}
+
+
+
 
 void encode_file (char *fname, FILE *out)
 {
@@ -180,61 +251,42 @@ void encode_file (char *fname, FILE *out)
     exit(1);
   }
 
-  // initial random bytes for metadata buffer
-  char meta_buf[KLEN];
-  if (getrandom(meta_buf, KLEN, 0) != KLEN) {
-    perror("getrandom failed");
+  char plain[KLEN], cipher[KLEN];
+
+  // initial random bytes
+  gen_initvec(cipher);
+  if (fwrite(cipher, 1, KLEN, out) != KLEN) {
+    perror("fwrite");
     exit(1);
   }
 
-  // magic bytes, to verify successful decoding
-  memcpy(meta_buf, magic, 8);
-
-  // get size
+  // magic, size, name...
+  memset(plain, 0, KLEN);
+  memcpy(plain, magic, 8);
   fseek(f, 0, SEEK_END);
   uint64_t size = ftell(f);
   fseek(f, 0, SEEK_SET);
-  meta_buf[8]  =  size        & 0xff;
-  meta_buf[9]  = (size >> 8)  & 0xff;
-  meta_buf[10] = (size >> 16) & 0xff;
-  meta_buf[11] = (size >> 24) & 0xff;
-  meta_buf[12] = (size >> 32) & 0xff;
-  meta_buf[13] = (size >> 40) & 0xff;
-  meta_buf[14] = (size >> 48) & 0xff;
-  meta_buf[15] = (size >> 56) & 0xff;
-
-  // get file basename
   char *basename = strrchr(fname, '/');
   basename = basename ? basename + 1 : fname;
-  char *c = basename;
-  for (int i = 16; i < KLEN; i++) {
-    char ch = *c++;
-    meta_buf[i] = ch;
-    if (ch == '\0')
-      break;
-    // truncate name if too long
-    if (i == (KLEN - 1))
-      meta_buf[i] = '\0';
-  }
 
-  fprintf(stderr, "%s (%"PRIu64" bytes)\n", basename, size);
-
-  enc_buf(meta_buf);
-  if (fwrite(meta_buf, 1, KLEN, out) != KLEN) {
+  copy_meta(plain, size, basename);
+  xor_block(cipher, plain);
+  enc_buf(plain, cipher);
+  if (fwrite(cipher, 1, KLEN, out) != KLEN) {
     perror("fwrite");
     exit(1);
   }
 
 
-  char buf[KLEN];
   while (1) {
-    fread(buf, 1, KLEN, f);
+    fread(plain, 1, KLEN, f);
     if (ferror(f)) {
       perror("fread");
       exit(1);
     }
-    enc_buf(buf);
-    if (fwrite(buf, 1, KLEN, out) != KLEN) {
+    xor_block(cipher, plain);
+    enc_buf(plain, cipher);
+    if (fwrite(cipher, 1, KLEN, out) != KLEN) {
       perror("fwrite");
       exit(1);
     }
@@ -254,47 +306,52 @@ void decode_file (char *fname, FILE *out)
     exit(1);
   }
 
-  char meta_buf[KLEN];
-  if (fread(meta_buf, 1, KLEN, f) != KLEN) {
-    fprintf(stderr, "meta: not enough bytes\n");
+  char cipher1[KLEN], cipher2[KLEN], plain[KLEN];
+  char *prev = cipher1, *curr = cipher2, *_tmpbuf;
+#define swap() (_tmpbuf = prev, prev = curr, curr = _tmpbuf)
+
+  // read init vec
+  if (fread(curr, 1, KLEN, f) != KLEN) {
+    fprintf(stderr, "not enough bytes\n");
     perror("fread");
     exit(1);
   }
+  swap();
 
-  dec_buf(meta_buf);
-  if (memcmp(meta_buf, magic, 8) != 0) {
+  // read meta
+  if (fread(curr, 1, KLEN, f) != KLEN) {
+    fprintf(stderr, "not enough bytes\n");
+    perror("fread");
+    exit(1);
+  }
+  dec_buf(curr, plain);
+  xor_block(prev, plain);
+  swap();
+  if (memcmp(plain, magic, 8) != 0) {
     fprintf(stderr, "decode failed; maybe wrong keys?\n");
     exit(1);
   }
 
-  uint64_t size = 0;
-  size |=           meta_buf[8];
-  size |=           meta_buf[9]  << 8;
-  size |=           meta_buf[10] << 16;
-  size |=           meta_buf[11] << 24;
-  size |= (uint64_t)meta_buf[12] << 32;
-  size |= (uint64_t)meta_buf[13] << 40;
-  size |= (uint64_t)meta_buf[14] << 48;
-  size |= (uint64_t)meta_buf[15] << 56;
-  char *basename = meta_buf + 16;
-
-  fprintf(stderr, "%s (%"PRIu64" bytes)\n", basename, size);
+  size_t size;
+  read_meta(plain, &size, NULL);
 
 
-  char buf[KLEN];
+
   size_t pos = 0;
   while (pos < size) {
-    if (fread(buf, 1, KLEN, f) != KLEN) {
+    if (fread(curr, 1, KLEN, f) != KLEN) {
       fprintf(stderr, "not enough bytes\n");
       perror("fread");
       exit(1);
     }
+    dec_buf(curr, plain);
+    xor_block(prev, plain);
+    swap();
     // only write up to the original size
     size_t write_size = size - pos;
     if (write_size > KLEN)
       write_size = KLEN;
-    dec_buf(buf);
-    if (fwrite(buf, 1, write_size, out) != write_size) {
+    if (fwrite(plain, 1, write_size, out) != write_size) {
       perror("fwrite");
       exit(1);
     }
