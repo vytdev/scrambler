@@ -13,23 +13,24 @@
 
 /* ============================= DELTA ENCODING */
 
-void diff_buf (char *buf)
+char diff_buf (char *buf, char last)
 {
-  char curr, last = 0;
+  char curr;
   for (int i = 0; i < KLEN; i++) {
     curr = buf[i];
     buf[i] = curr - last;
     last = curr;
   }
+  return last;
 }
 
-void add_buf (char *buf)
+char add_buf (char *buf, char last)
 {
-  char last = 0;
   for (int i = 0; i < KLEN; i++) {
     last = buf[i] + last;
     buf[i] = last;
   }
+  return last;
 }
 
 
@@ -109,20 +110,63 @@ void apply_xor (char *buf)
 
 
 
-/* ============================= ENCODE/DECODE FUNCTIONS */
+/* ============================= APPLY PER-BYTE BIT ROTATION */
 
-void enc_buf (char *buf)
+void lrotbits_buf (char *buf, int count)
 {
-  apply_xor(buf);
-  diff_buf(buf);
-  permute_buffer(buf);
+  count &= 7;
+  for (int i = 0; i < KLEN; i++) {
+    char og = buf[i];
+    buf[i] = (og << count) | (og >> (8 - count));
+  }
 }
 
-void dec_buf (char *buf)
+void rrotbits_buf (char *buf, int count)
 {
-  resolve_buffer(buf);
-  add_buf(buf);
-  apply_xor(buf);
+  count &= 7;
+  for (int i = 0; i < KLEN; i++) {
+    char og = buf[i];
+    buf[i] = (og >> count) | (og << (8 - count));
+  }
+}
+
+
+
+
+
+
+
+
+/* ============================= ENCODE/DECODE FUNCTIONS */
+
+#define ROUNDS 11
+
+char enc_buf (char *buf, char last)
+{
+  char this_last, curr_last;
+  for (int i = 0; i < ROUNDS; i++) {
+    apply_xor(buf);
+    curr_last = diff_buf(buf, last);
+    if (i == 0) this_last = curr_last;
+    permute_buffer(buf);
+    if (i & 1) rrotbits_buf(buf, i);
+    else       lrotbits_buf(buf, i);
+  }
+  return this_last;
+}
+
+char dec_buf (char *buf, char last)
+{
+  char this_last, curr_last;
+  for (int i = ROUNDS - 1; i >= 0; i--) {
+    if (i & 1) lrotbits_buf(buf, i);
+    else       rrotbits_buf(buf, i);
+    resolve_buffer(buf);
+    curr_last = add_buf(buf, last);
+    if (i == 0) this_last = curr_last;
+    apply_xor(buf);
+  }
+  return this_last;
 }
 
 
@@ -137,6 +181,8 @@ char magic[8] = "SCRAMBLE"; // first 8 bytes
 
 void encode_file (char *fname, FILE *out)
 {
+  char last = 0; // for cross-block avalanche
+
   FILE *f = fopen(fname, "rb");
   if (!f) {
     perror("fopen");
@@ -182,7 +228,7 @@ void encode_file (char *fname, FILE *out)
 
   fprintf(stderr, "%s (%"PRIu64" bytes)\n", basename, size);
 
-  enc_buf(meta_buf);
+  last = enc_buf(meta_buf, last);
   if (fwrite(meta_buf, 1, KLEN, out) != KLEN) {
     perror("fwrite");
     exit(1);
@@ -196,7 +242,7 @@ void encode_file (char *fname, FILE *out)
       perror("fread");
       exit(1);
     }
-    enc_buf(buf);
+    last = enc_buf(buf, last);
     if (fwrite(buf, 1, KLEN, out) != KLEN) {
       perror("fwrite");
       exit(1);
@@ -211,6 +257,8 @@ void encode_file (char *fname, FILE *out)
 
 void decode_file (char *fname, FILE *out)
 {
+  char last = 0; // for cross-block avalanche
+
   FILE *f = fopen(fname, "rb");
   if (!f) {
     perror("fopen");
@@ -224,7 +272,7 @@ void decode_file (char *fname, FILE *out)
     exit(1);
   }
 
-  dec_buf(meta_buf);
+  last = dec_buf(meta_buf, last);
   if (memcmp(meta_buf, magic, 8) != 0) {
     fprintf(stderr, "decode failed; maybe wrong keys?\n");
     exit(1);
@@ -256,7 +304,7 @@ void decode_file (char *fname, FILE *out)
     size_t write_size = size - pos;
     if (write_size > KLEN)
       write_size = KLEN;
-    dec_buf(buf);
+    last = dec_buf(buf, last);
     if (fwrite(buf, 1, write_size, out) != write_size) {
       perror("fwrite");
       exit(1);
