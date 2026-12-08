@@ -114,14 +114,14 @@ void apply_xor (char *buf)
 void enc_buf (char *buf)
 {
   apply_xor(buf);
-  //diff_buf(buf);
+  diff_buf(buf);
   permute_buffer(buf);
 }
 
 void dec_buf (char *buf)
 {
   resolve_buffer(buf);
-  //add_buf(buf);
+  add_buf(buf);
   apply_xor(buf);
 }
 
