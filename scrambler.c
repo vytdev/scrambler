@@ -13,24 +13,23 @@
 
 /* ============================= DELTA ENCODING */
 
-char diff_buf (char *buf, char last)
+void diff_buf (char *buf)
 {
-  char curr;
+  char curr, last = 0;
   for (int i = 0; i < KLEN; i++) {
     curr = buf[i];
     buf[i] = curr - last;
     last = curr;
   }
-  return last;
 }
 
-char add_buf (char *buf, char last)
+void add_buf (char *buf)
 {
+  char last = 0;
   for (int i = 0; i < KLEN; i++) {
     last = buf[i] + last;
     buf[i] = last;
   }
-  return last;
 }
 
 
@@ -141,32 +140,26 @@ void rrotbits_buf (char *buf, int count)
 
 #define ROUNDS 11
 
-char enc_buf (char *buf, char last)
+void enc_buf (char *buf)
 {
-  char this_last, curr_last;
   for (int i = 0; i < ROUNDS; i++) {
     apply_xor(buf);
-    curr_last = diff_buf(buf, last);
-    if (i == 0) this_last = curr_last;
+    diff_buf(buf);
     permute_buffer(buf);
     if (i & 1) rrotbits_buf(buf, i);
     else       lrotbits_buf(buf, i);
   }
-  return this_last;
 }
 
-char dec_buf (char *buf, char last)
+void dec_buf (char *buf)
 {
-  char this_last, curr_last;
   for (int i = ROUNDS - 1; i >= 0; i--) {
     if (i & 1) lrotbits_buf(buf, i);
     else       rrotbits_buf(buf, i);
     resolve_buffer(buf);
-    curr_last = add_buf(buf, last);
-    if (i == 0) this_last = curr_last;
+    add_buf(buf);
     apply_xor(buf);
   }
-  return this_last;
 }
 
 
@@ -181,8 +174,6 @@ char magic[8] = "SCRAMBLE"; // first 8 bytes
 
 void encode_file (char *fname, FILE *out)
 {
-  char last = 0; // for cross-block avalanche
-
   FILE *f = fopen(fname, "rb");
   if (!f) {
     perror("fopen");
@@ -216,8 +207,7 @@ void encode_file (char *fname, FILE *out)
   char *basename = strrchr(fname, '/');
   basename = basename ? basename + 1 : fname;
   char *c = basename;
-  for (int i = 16; i < KLEN - 16; i++) {
-                          // ^^^ include at least 16 random bytes
+  for (int i = 16; i < KLEN; i++) {
     char ch = *c++;
     meta_buf[i] = ch;
     if (ch == '\0')
@@ -229,7 +219,7 @@ void encode_file (char *fname, FILE *out)
 
   fprintf(stderr, "%s (%"PRIu64" bytes)\n", basename, size);
 
-  last = enc_buf(meta_buf, last);
+  enc_buf(meta_buf);
   if (fwrite(meta_buf, 1, KLEN, out) != KLEN) {
     perror("fwrite");
     exit(1);
@@ -243,7 +233,7 @@ void encode_file (char *fname, FILE *out)
       perror("fread");
       exit(1);
     }
-    last = enc_buf(buf, last);
+    enc_buf(buf);
     if (fwrite(buf, 1, KLEN, out) != KLEN) {
       perror("fwrite");
       exit(1);
@@ -258,8 +248,6 @@ void encode_file (char *fname, FILE *out)
 
 void decode_file (char *fname, FILE *out)
 {
-  char last = 0; // for cross-block avalanche
-
   FILE *f = fopen(fname, "rb");
   if (!f) {
     perror("fopen");
@@ -273,7 +261,7 @@ void decode_file (char *fname, FILE *out)
     exit(1);
   }
 
-  last = dec_buf(meta_buf, last);
+  dec_buf(meta_buf);
   if (memcmp(meta_buf, magic, 8) != 0) {
     fprintf(stderr, "decode failed; maybe wrong keys?\n");
     exit(1);
@@ -305,7 +293,7 @@ void decode_file (char *fname, FILE *out)
     size_t write_size = size - pos;
     if (write_size > KLEN)
       write_size = KLEN;
-    last = dec_buf(buf, last);
+    dec_buf(buf);
     if (fwrite(buf, 1, write_size, out) != write_size) {
       perror("fwrite");
       exit(1);
