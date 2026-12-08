@@ -216,7 +216,8 @@ void encode_file (char *fname, FILE *out)
   char *basename = strrchr(fname, '/');
   basename = basename ? basename + 1 : fname;
   char *c = basename;
-  for (int i = 16; i < KLEN; i++) {
+  for (int i = 16; i < KLEN - 16; i++) {
+                          // ^^^ include at least 16 random bytes
     char ch = *c++;
     meta_buf[i] = ch;
     if (ch == '\0')
