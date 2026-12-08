@@ -5,9 +5,7 @@ Scramble binary files
 to encode:
 
   ./scrambler E FILE > CRYPT
-  # remember the reported number
 
 to decode:
 
   ./scrambler D CRYPT > FILE
-  truncate -s ORIGSIZE FILE
