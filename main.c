@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "scrambler.h"
@@ -36,6 +37,8 @@ int main (int argc, char **argv)
     return 1;
   }
 
+
+  /* TODO: better handling */
   char rmap[KLEN];
   FILE *f = fopen("rmap.rand", "rb");
   if (!f) {
@@ -47,12 +50,18 @@ int main (int argc, char **argv)
     return 1;
   }
 
-  crypt_t C;
-  gen_idxmap(C.idxmap, VAL_A, VAL_B);
-  load_rmap(&C, rmap);
 
-  if (is_encode) encode_file(&C, argv[2], stdout);
-  if (is_decode) decode_file(&C, argv[2], stdout);
+  crypt_t *C = (crypt_t*)malloc(sizeof(crypt_t));
+  if (!C) {
+    perror("Could not allocate memory");
+    return 1;
+  }
+  gen_idxmap(C->idxmap, VAL_A, VAL_B);
+  load_key(C, rmap);
+
+
+  if (is_encode) encode_file(C, argv[2], stdout);
+  if (is_decode) decode_file(C, argv[2], stdout);
 
   return 0;
 }

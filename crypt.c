@@ -61,16 +61,16 @@ void resolve_buffer (crypt_t *C, char *buf)
 
 /* ============================= XOR RANDOM BYTES */
 
-void load_rmap (crypt_t *C, char *key)
+void load_key (crypt_t *C, char *key)
 {
   // TODO: improve this
   memcpy(C->key, key, KLEN);
 }
 
-void apply_key (crypt_t *C, char *buf)
+void apply_key (crypt_t *C, char *buf, int shift)
 {
   for (int i = 0; i < KLEN; i++)
-    buf[i] ^= C->key[i];
+    buf[i] ^= C->key[(i + shift) % KLEN];
 }
 
 
@@ -102,7 +102,7 @@ void rrotbits_buf (char *buf, int count)
 void enc_buf (crypt_t *C, char *buf)
 {
   for (int i = 0; i < ROUNDS; i++) {
-    apply_key(C, buf);
+    apply_key(C, buf, i);
     diff_buf(buf);
     permute_buffer(C, buf);
     if (i & 1) rrotbits_buf(buf, i);
@@ -117,6 +117,6 @@ void dec_buf (crypt_t *C, char *buf)
     else       rrotbits_buf(buf, i);
     resolve_buffer(C, buf);
     add_buf(buf);
-    apply_key(C, buf);
+    apply_key(C, buf, i);
   }
 }
