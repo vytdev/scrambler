@@ -52,7 +52,7 @@ size_t read_meta (char *meta_buf, size_t *size_v, char **name_v)
 {
   size_t i = 0;
   if (memcmp(meta_buf, magic, MAGICSZ) != 0) {
-    fprintf(stderr, "decrypt failed; maybe wrong keys?\n");
+    fprintf(stderr, "decrypt failed; maybe wrong key?\n");
     exit(1);
   }
   i += MAGICSZ;

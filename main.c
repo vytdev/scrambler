@@ -1,9 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
+#include <getopt.h>
 
 #include "scrambler.h"
 
+
+
+void print_usage (char *progname);
+void show_help (char *progname);
 
 
 #define STR_(x) #x
@@ -12,56 +16,119 @@
 
 int main (int argc, char **argv)
 {
-  if (argc < 3) {
-    fprintf(stderr, "%s",
-        "usage: scrambler E FILE\n"
-        "       scrambler D FILE\n"
-        "\n"
-        "KLEN=     " STR(KLEN)     "\n"
-        "BUFFSIZE= " STR(BUFFSIZE) "\n"
-        "VAL_A=    " STR(VAL_A)    "\n"
-        "VAL_B=    " STR(VAL_B)    "\n"
-        "ROUNDS=   " STR(ROUNDS)   "\n"
-        "\n"
-        "Not a replacement to AES.\n"
-        "DO NOT EXPOSE THIS TO THE PUBLIC\n"
-        ""
-    );
-    return 1;
+  int encrypt = 0;
+  char *outfile = NULL;
+  char *keyfile = "rmap.rand";
+
+
+  struct option long_options[] = {
+    {"help",      no_argument,        NULL, 'h'},
+    {"encrypt",   no_argument,        NULL, 'e'},
+    {"output",    required_argument,  NULL, 'o'},
+    {"key",       required_argument,  NULL, 'k'},
+    {0,0,0,0},
+  };
+
+  int option_index = 0;
+  int opt;
+  while ((opt = getopt_long(argc, argv, "heo:k:",
+              long_options, &option_index)) != -1)
+  {
+    switch (opt) {
+      case 0:
+        break;
+      case 'h':
+        show_help(argv[0]);
+        return 0;
+      case 'e':
+        encrypt = 1;
+        break;
+      case 'o':
+        outfile = optarg;
+        break;
+      case 'k':
+        keyfile = optarg;
+        break;
+      case '?':
+        return 1;
+    }
   }
 
-  int is_encode = strcmp(argv[1], "E") == 0;
-  int is_decode = strcmp(argv[1], "D") == 0;
-  if (!is_encode && !is_decode) {
-    fprintf(stderr, "scrambler: Unknown command: %s\n", argv[1]);
+  if (optind >= argc) {
+    fprintf(stderr, "%s: please specify a file.\n", argv[0]);
+    print_usage(argv[0]);
     return 1;
   }
+  char *fname = argv[optind];
 
 
-  /* TODO: better handling */
-  char rmap[KLEN];
-  FILE *f = fopen("rmap.rand", "rb");
-  if (!f) {
-    perror("Could not open rmap.rand");
+  /* read keyfile */
+  char keybuf[KLEN];
+  FILE *keyfp = fopen(keyfile, "rb");
+  if (!keyfp) {
+    perror("could not open keyfile");
     return 1;
   }
-  if (fread(rmap, 1, KLEN, f) != KLEN) {
-    perror("Could not read rmap.rand");
+  if (fread(keybuf, 1, KLEN, keyfp) != KLEN) {
+    perror("could not read keyfile");
     return 1;
   }
+  fclose(keyfp);
 
+  /* open output file */
+  FILE *out = stdout;
+  if (outfile) {
+    out = fopen(outfile, "wb");
+    if (!out) {
+      perror("fopen");
+      return 1;
+    }
+  }
 
+  /* setup */
   crypt_t *C = (crypt_t*)malloc(sizeof(crypt_t));
   if (!C) {
-    perror("Could not allocate memory");
+    perror("could not allocate memory");
     return 1;
   }
   gen_idxmap(C->idxmap, VAL_A, VAL_B);
-  load_key(C, rmap);
+  load_key(C, keybuf);
 
 
-  if (is_encode) encode_file(C, argv[2], stdout);
-  if (is_decode) decode_file(C, argv[2], stdout);
+  if (encrypt) encode_file(C, fname, out);
+  else         decode_file(C, fname, out);
 
+  fclose(out);
   return 0;
+}
+
+
+
+void print_usage (char *progname)
+{
+  fprintf(stderr,
+      "usage: %s [-k|--key KEY] [-o|--output OUTPUT] [-e] FILE\n",
+      progname);
+}
+
+
+void show_help (char *progname)
+{
+  print_usage(progname);
+  fprintf(stderr, "%s",
+      "  -h  --help            Show this help and exit.\n"
+      "  -e  --encrypt         Encrypt file. Decrypts if not specified.\n"
+      "  -k  --key KEY         The key to use. A 128-bit binary.\n"
+      "  -o  --output OUTPUT   Write to OUTPUT instead of stdout.\n"
+      "\n"
+      "Build info:\n"
+      "BUFFSIZE= " STR(BUFFSIZE) "\n"
+      "KLEN=     " STR(KLEN)     "\n"
+      "VAL_A=    " STR(VAL_A)    "\n"
+      "VAL_B=    " STR(VAL_B)    "\n"
+      "ROUNDS=   " STR(ROUNDS)   "\n"
+      "\n"
+      "Not a replacement for vetted algos.\n"
+      "DO NOT EXPOSE THIS TO THE PUBLIC\n"
+      );
 }
