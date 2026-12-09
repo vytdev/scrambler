@@ -6,7 +6,8 @@
 #include <string.h>
 #include <sys/random.h>
 
-#define KLEN 4096
+#define KLEN 16
+#define BUFFSIZE 4096
 
 
 
@@ -41,11 +42,11 @@ void add_buf (char *buf)
 
 
 #ifndef VAL_A
-#define VAL_A 1431   /* odd number   < KLEN */
+#define VAL_A 9   /* coprime of KLEN (or odd num if KLEN is a power of 2) */
 #endif
 
 #ifndef VAL_B
-#define VAL_B 2684   /* any num in [0, KLEN-1] */
+#define VAL_B 11   /* any num in [0, KLEN) */
 #endif
 
 int idxmap[KLEN];
@@ -140,9 +141,8 @@ void rrotbits_buf (char *buf, int count)
 
 #define ROUNDS 11
 
-void enc_buf (char *restrict in, char *restrict buf)
+void enc_buf (char *buf)
 {
-  memcpy(buf, in, KLEN);
   for (int i = 0; i < ROUNDS; i++) {
     apply_xor(buf);
     diff_buf(buf);
@@ -152,9 +152,8 @@ void enc_buf (char *restrict in, char *restrict buf)
   }
 }
 
-void dec_buf (char *restrict in, char *restrict buf)
+void dec_buf (char *buf)
 {
-  memcpy(buf, in, KLEN);
   for (int i = ROUNDS - 1; i >= 0; i--) {
     if (i & 1) lrotbits_buf(buf, i);
     else       rrotbits_buf(buf, i);
@@ -179,10 +178,35 @@ void gen_initvec (char *buf)
   }
 }
 
-void xor_block (char *prev, char *curr)
+/* encrypt if there's available; returns how much is processed */
+size_t enc_block (char *buf, char *out, size_t size, char *last_cipher)
 {
-  for (int i = 0; i < KLEN; i++)
-    curr[i] ^= prev[i];
+  size -= size % KLEN;   /* make sure size is a multiple of KLEN */
+  size_t pos = 0;
+  while (pos < size) {
+    for (int i = 0; i < KLEN; i++)
+      out[pos + i] = last_cipher[i] ^ buf[pos + i];
+    enc_buf(out + pos);
+    memcpy(last_cipher, out + pos, KLEN);
+    pos += KLEN;
+  }
+  return pos;
+}
+
+/* decrypt if there's available; returns how much is processed */
+size_t dec_block (char *buf, char *out, size_t size, char *last_cipher)
+{
+  size -= size % KLEN;
+  size_t pos = 0;
+  while (pos < size) {
+    memcpy(out + pos, buf + pos, KLEN);
+    dec_buf(out + pos);
+    for (int i = 0; i < KLEN; i++)
+      out[pos + i] ^= last_cipher[i];
+    memcpy(last_cipher, buf + pos, KLEN);
+    pos += KLEN;
+  }
+  return pos;
 }
 
 
@@ -192,13 +216,18 @@ void xor_block (char *prev, char *curr)
 
 
 
-/* ============================= FILE-LEVEL ENCODE/DECODE */
+
+
+
+
+/* ============================= METADATA */
 
 char magic[8] = "SCRAMBLE"; // first 8 bytes
 
 
-void copy_meta (char *meta_buf, size_t size, char *name)
+size_t copy_meta (char *meta_buf, size_t size, char *name)
 {
+  memcpy(meta_buf, magic, 8);
   meta_buf[8]  =  size        & 0xff;
   meta_buf[9]  = (size >> 8)  & 0xff;
   meta_buf[10] = (size >> 16) & 0xff;
@@ -209,21 +238,28 @@ void copy_meta (char *meta_buf, size_t size, char *name)
   meta_buf[15] = (size >> 56) & 0xff;
   // write name
   char *c = name;
-  for (int i = 16; i < KLEN - 16; i++) {
-                          //  ^^^ still include some random bytes
+  size_t i;
+  for (i = 16; i < BUFFSIZE; i++) {
     char ch = *c++;
     meta_buf[i] = ch;
-    if (ch == '\0')
+    if (ch == '\0') {
+      i++;
       break;
+    }
     // truncate name if too long
-    if (i == (KLEN - 1))
+    if (i == (BUFFSIZE - 1))
       meta_buf[i] = '\0';
   }
   fprintf(stderr, "%s (%"PRIu64" bytes)\n", name, size);
+  return i;
 }
 
-void read_meta (char *meta_buf, size_t *size_v, char **name_v)
+size_t read_meta (char *meta_buf, size_t *size_v, char **name_v)
 {
+  if (memcmp(meta_buf, magic, 8) != 0) {
+    fprintf(stderr, "decrypt failed; maybe wrong keys?\n");
+    exit(1);
+  }
   uint64_t size = 0;
   size |=           meta_buf[8];
   size |=           meta_buf[9]  << 8;
@@ -238,6 +274,49 @@ void read_meta (char *meta_buf, size_t *size_v, char **name_v)
   if (size_v) *size_v = size;
   if (name_v) *name_v = name;
   fprintf(stderr, "%s (%"PRIu64" bytes)\n", name, size);
+  size_t meta_size = 16 + strlen(name) + 1;
+  return meta_size;
+}
+
+
+
+
+
+
+
+
+
+/* ============================= FILE-LEVEL HANDLING */
+
+#define aligndx(val, bound) \
+    (((val) + ((bound) - ((val) % (bound))) % (bound)))
+
+
+/* write to f, from buffer; error on incomplete write */
+static inline size_t dumpbuf (char *buf, size_t size, FILE *f)
+{
+  size_t got = fwrite(buf, 1, size, f);
+  if (ferror(f) || got != size) {
+    perror("fwrite");
+    exit(1);
+  }
+  return got;
+}
+
+/* read into buffer */
+static inline size_t readbuf (char *buf, size_t size, FILE *f,
+                            int require_exact)
+{
+  size_t got = fread(buf, 1, size, f);
+  if (ferror(f)) {
+    perror("fread");
+    exit(1);
+  }
+  if (require_exact && got != size) {
+    fprintf(stderr, "readbuf: insufficient bytes\n");
+    exit(1);
+  }
+  return got;
 }
 
 
@@ -251,47 +330,37 @@ void encode_file (char *fname, FILE *out)
     exit(1);
   }
 
-  char plain[KLEN], cipher[KLEN];
+  char plain[BUFFSIZE];
+  char cipher[BUFFSIZE];
+  size_t pending;
 
-  // initial random bytes
-  gen_initvec(cipher);
-  if (fwrite(cipher, 1, KLEN, out) != KLEN) {
-    perror("fwrite");
-    exit(1);
-  }
-
-  // magic, size, name...
-  memset(plain, 0, KLEN);
-  memcpy(plain, magic, 8);
+  /* metadata */
   fseek(f, 0, SEEK_END);
-  uint64_t size = ftell(f);
+  size_t size = ftell(f);
   fseek(f, 0, SEEK_SET);
   char *basename = strrchr(fname, '/');
   basename = basename ? basename + 1 : fname;
+  pending = copy_meta(plain, size, basename);
 
-  copy_meta(plain, size, basename);
-  xor_block(cipher, plain);
-  enc_buf(plain, cipher);
-  if (fwrite(cipher, 1, KLEN, out) != KLEN) {
-    perror("fwrite");
-    exit(1);
-  }
+  /* prev ciphertext; initialized as random bytes */
+  char last[KLEN];
+  gen_initvec(last);
+  dumpbuf(last, KLEN, out);
 
-
+  size_t pos = 0;
   while (1) {
-    fread(plain, 1, KLEN, f);
-    if (ferror(f)) {
-      perror("fread");
-      exit(1);
-    }
-    xor_block(cipher, plain);
-    enc_buf(plain, cipher);
-    if (fwrite(cipher, 1, KLEN, out) != KLEN) {
-      perror("fwrite");
-      exit(1);
-    }
-    if (feof(f))
+    pending = aligndx(pending, KLEN);
+    enc_block(plain, cipher, pending, last);
+    dumpbuf(cipher, pending, out);
+
+    pending = size - pos;
+    if (pending > BUFFSIZE)
+      pending = BUFFSIZE;
+    pos += pending;
+
+    if (pending == 0)
       break;
+    readbuf(plain, pending, f, 1);
   }
 }
 
@@ -306,58 +375,46 @@ void decode_file (char *fname, FILE *out)
     exit(1);
   }
 
-  char cipher1[KLEN], cipher2[KLEN], plain[KLEN];
-  char *prev = cipher1, *curr = cipher2, *_tmpbuf;
-#define swap() (_tmpbuf = prev, prev = curr, curr = _tmpbuf)
+  char meta_buf[BUFFSIZE];
+  char plain[BUFFSIZE];
+  char cipher[BUFFSIZE];
+  size_t pending;
 
-  // read init vec
-  if (fread(curr, 1, KLEN, f) != KLEN) {
-    fprintf(stderr, "not enough bytes\n");
-    perror("fread");
-    exit(1);
-  }
-  swap();
+  /* metadata */
+  size_t size = BUFFSIZE; /* initial value; changed after reading meta */
+  char *basename;
 
-  // read meta
-  if (fread(curr, 1, KLEN, f) != KLEN) {
-    fprintf(stderr, "not enough bytes\n");
-    perror("fread");
-    exit(1);
-  }
-  dec_buf(curr, plain);
-  xor_block(prev, plain);
-  swap();
-  if (memcmp(plain, magic, 8) != 0) {
-    fprintf(stderr, "decode failed; maybe wrong keys?\n");
-    exit(1);
-  }
-
-  size_t size;
-  read_meta(plain, &size, NULL);
-
-
+  /* first block is the IV */
+  char last[KLEN];
+  readbuf(last, KLEN, f, 1);
 
   size_t pos = 0;
-  while (pos < size) {
-    if (fread(curr, 1, KLEN, f) != KLEN) {
-      fprintf(stderr, "not enough bytes\n");
-      perror("fread");
-      exit(1);
-    }
-    dec_buf(curr, plain);
-    xor_block(prev, plain);
-    swap();
-    // only write up to the original size
-    size_t write_size = size - pos;
-    if (write_size > KLEN)
-      write_size = KLEN;
-    if (fwrite(plain, 1, write_size, out) != write_size) {
-      perror("fwrite");
-      exit(1);
-    }
-    pos += write_size;
-    if (feof(f))
+
+  /* parse metadata */
+  pending = readbuf(cipher, BUFFSIZE, f, 0);
+  dec_block(cipher, meta_buf, pending, last);
+  size_t meta_size = read_meta(meta_buf, &size, &basename);
+  meta_size = aligndx(meta_size, KLEN);
+  if (pending > meta_size) {
+    pending -= meta_size;
+    if (pending > size)
+      pending = size;
+    pos += pending;
+    dumpbuf(meta_buf + meta_size, pending, out);
+  }
+
+  while (1) {
+    pending = size - pos;
+    if (pending > BUFFSIZE)
+      pending = BUFFSIZE;
+    pos += pending;
+
+    if (pending == 0)
       break;
+    size_t padded = aligndx(pending, KLEN);
+    readbuf(cipher, padded, f, 1);
+    dec_block(cipher, plain, padded, last);
+    dumpbuf(plain, pending, out);
   }
 }
 
