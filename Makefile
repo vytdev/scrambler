@@ -2,7 +2,7 @@ CC=       gcc
 CFLAGS=   -Wall -Werror $(MYCFLAGS)
 LDFLAGS=
 
-SRC= scrambler.c
+SRC= main.c block.c crypt.c file.c metadata.c
 OBJ= $(SRC:.c=.o)
 TRG= scrambler
 
