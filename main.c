@@ -63,14 +63,14 @@ int main (int argc, char **argv)
 
 
   /* read keyfile */
-  char keybuf[KLEN];
+  char keybuf[KEYSIZE];
   FILE *keyfp = fopen(keyfile, "rb");
   if (!keyfp) {
     perror("could not open keyfile");
     return 1;
   }
-  if (fread(keybuf, 1, KLEN, keyfp) != KLEN) {
-    perror("could not read keyfile");
+  if (fread(keybuf, 1, KEYSIZE, keyfp) != KEYSIZE) {
+    perror("could not read keyfile or insufficient bytes");
     return 1;
   }
   fclose(keyfp);
@@ -117,8 +117,8 @@ void show_help (char *progname)
   print_usage(progname);
   fprintf(stderr, "%s",
       "  -h  --help            Show this help and exit.\n"
-      "  -e  --encrypt         Encrypt file. Decrypts if not specified.\n"
-      "  -k  --key KEY         The key to use. A 128-bit binary.\n"
+      "  -e  --encrypt         Encrypt file. (default is decrypt)\n"
+      "  -k  --key KEY         The key to use. A 64-byte binary.\n"
       "  -o  --output OUTPUT   Write to OUTPUT instead of stdout.\n"
       "\n"
       "Build info:\n"
@@ -127,6 +127,7 @@ void show_help (char *progname)
       "VAL_A=    " STR(VAL_A)    "\n"
       "VAL_B=    " STR(VAL_B)    "\n"
       "ROUNDS=   " STR(ROUNDS)   "\n"
+      "KEYSIZE=  " STR(KEYSIZE)  "\n"
       "\n"
       "Not a replacement for vetted algos.\n"
       "DO NOT EXPOSE THIS TO THE PUBLIC\n"

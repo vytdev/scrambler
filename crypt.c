@@ -64,13 +64,13 @@ void resolve_buffer (crypt_t *C, char *buf)
 void load_key (crypt_t *C, char *key)
 {
   // TODO: improve this
-  memcpy(C->key, key, KLEN);
+  memcpy(C->key, key, KEYSIZE);
 }
 
 void apply_key (crypt_t *C, char *buf, int shift)
 {
   for (int i = 0; i < KLEN; i++)
-    buf[i] ^= C->key[(i + shift) % KLEN];
+    buf[i] ^= C->key[(i + shift * 4) % KEYSIZE];
 }
 
 

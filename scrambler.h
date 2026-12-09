@@ -25,10 +25,14 @@
 #define ROUNDS 15
 #endif
 
+#ifndef KEYSIZE
+#define KEYSIZE 64
+#endif
+
 
 /* encryption/decryption context */
 typedef struct {
-  char key[KLEN];
+  char key[KEYSIZE];
   char idxmap[KLEN];
   char last_cipher[KLEN];
 } crypt_t;

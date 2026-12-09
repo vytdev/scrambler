@@ -4,8 +4,8 @@ Scramble binary files
 
 to encode:
 
-  ./scrambler E FILE > CRYPT
+  scrambler -o CIPHER -e PLAIN
 
 to decode:
 
-  ./scrambler D CRYPT > FILE
+  ./scrambler -o PLAIN CIPHER
