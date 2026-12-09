@@ -12,7 +12,14 @@ $(TRG): $(OBJ)
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+perf: $(TRG)
+perf: CFLAGS+= -O3 -march=native
+
+debug: $(TRG)
+debug: CFLAGS+= -Og -g
+debug: LDFLAGS+= -g
+
 clean:
 	$(RM) $(TRG) $(OBJ)
 
-.PHONY: clean
+.PHONY: clean perf debug

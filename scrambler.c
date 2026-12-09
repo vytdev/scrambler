@@ -11,7 +11,7 @@
 #endif
 
 #ifndef BUFFSIZE
-#define BUFFSIZE 4096
+#define BUFFSIZE 16384
 #endif
 
 
