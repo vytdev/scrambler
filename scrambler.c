@@ -6,8 +6,13 @@
 #include <string.h>
 #include <sys/random.h>
 
+#ifndef KLEN
 #define KLEN 16
+#endif
+
+#ifndef BUFFSIZE
 #define BUFFSIZE 4096
+#endif
 
 
 
@@ -139,7 +144,9 @@ void rrotbits_buf (char *buf, int count)
 
 /* ============================= ENCODE/DECODE FUNCTIONS */
 
-#define ROUNDS 11
+#ifndef ROUNDS
+#define ROUNDS 15
+#endif
 
 void enc_buf (char *buf)
 {
@@ -426,13 +433,27 @@ void decode_file (char *fname, FILE *out)
 
 
 
+#define STR_(x) #x
+#define STR(x) STR_(x)
+
 
 int main (int argc, char **argv)
 {
   if (argc < 3) {
     fprintf(stderr, "%s",
         "usage: scrambler E FILE\n"
-        "       scrambler D FILE\n");
+        "       scrambler D FILE\n"
+        "\n"
+        "KLEN=     " STR(KLEN)     "\n"
+        "BUFFSIZE= " STR(BUFFSIZE) "\n"
+        "VAL_A=    " STR(VAL_A)    "\n"
+        "VAL_B=    " STR(VAL_B)    "\n"
+        "ROUNDS=   " STR(ROUNDS)   "\n"
+        "\n"
+        "Not a replacement to AES.\n"
+        "DO NOT EXPOSE THIS TO THE PUBLIC\n"
+        ""
+    );
     return 1;
   }
 
