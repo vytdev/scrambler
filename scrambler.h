@@ -66,7 +66,7 @@ void decode_file (crypt_t *C, char *fname, FILE *out);
 void gen_random_vals (char *buf, int len);
 void gen_bijective_permutation (char *buf, int len);
 void gen_key (char *keybuf);
-void load_key (crypt_t *C, char *keybuf);
+int load_key (crypt_t *C, char *keybuf);
 
 
 #endif /* SCRAMBLER_ */

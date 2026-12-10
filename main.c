@@ -107,7 +107,10 @@ int main (int argc, char **argv)
     perror("could not allocate memory");
     return 1;
   }
-  load_key(C, keybuf);
+  if (load_key(C, keybuf)) {
+    fprintf(stderr, "invalid key format\n");
+    return 1;
+  }
 
 
   if (encrypt) encode_file(C, fname, out);

@@ -3,6 +3,8 @@
 #include "scrambler.h"
 
 
+/* TODO: improve bit randomness */
+
 
 /* ============================= SUBSTITUTE VALS */
 
