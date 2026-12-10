@@ -105,23 +105,23 @@ void apply_xor (crypt_t *C, char *buf, int shift)
 void enc_buf (crypt_t *C, char *buf)
 {
   for (int i = 0; i < ROUNDS; i++) {
-    sub_buf(C, buf);
+    apply_xor(C, buf, i);
     diff_buf(buf);
     permute_buffer(C, buf);
     if (i & 1) rrotbits_buf(buf, i);
     else       lrotbits_buf(buf, i);
-    apply_xor(C, buf, i);
+    sub_buf(C, buf);
   }
 }
 
 void dec_buf (crypt_t *C, char *buf)
 {
   for (int i = ROUNDS - 1; i >= 0; i--) {
-    apply_xor(C, buf, i);
+    invsub_buf(C, buf);
     if (i & 1) lrotbits_buf(buf, i);
     else       rrotbits_buf(buf, i);
     resolve_buffer(C, buf);
     add_buf(buf);
-    invsub_buf(C, buf);
+    apply_xor(C, buf, i);
   }
 }
