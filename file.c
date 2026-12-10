@@ -39,6 +39,11 @@ static inline size_t readbuf (char *buf, size_t size, FILE *f,
 
 
 
+static char meta_buf[BUFFSIZE];
+static char plain[BUFFSIZE];
+static char cipher[BUFFSIZE];
+
+
 void encode_file (crypt_t *C, char *fname, FILE *out)
 {
   FILE *f = fopen(fname, "rb");
@@ -47,8 +52,6 @@ void encode_file (crypt_t *C, char *fname, FILE *out)
     exit(1);
   }
 
-  char plain[BUFFSIZE];
-  char cipher[BUFFSIZE];
   size_t pending;
 
   /* metadata */
@@ -61,11 +64,11 @@ void encode_file (crypt_t *C, char *fname, FILE *out)
 
   /* prev ciphertext; initialized as random bytes */
   gen_initvec(C->last_cipher);
-  dumpbuf(C->last_cipher, KLEN, out);
+  dumpbuf(C->last_cipher, BLEN, out);
 
   size_t pos = 0;
   while (1) {
-    pending = aligndx(pending, KLEN);
+    pending = aligndx(pending, BLEN);
     enc_blocks(C, plain, cipher, pending);
     dumpbuf(cipher, pending, out);
 
@@ -91,9 +94,6 @@ void decode_file (crypt_t *C, char *fname, FILE *out)
     exit(1);
   }
 
-  char meta_buf[BUFFSIZE];
-  char plain[BUFFSIZE];
-  char cipher[BUFFSIZE];
   size_t pending;
 
   /* metadata */
@@ -101,7 +101,7 @@ void decode_file (crypt_t *C, char *fname, FILE *out)
   char *basename;
 
   /* first block is the IV */
-  readbuf(C->last_cipher, KLEN, f, 1);
+  readbuf(C->last_cipher, BLEN, f, 1);
 
   size_t pos = 0;
 
@@ -109,7 +109,7 @@ void decode_file (crypt_t *C, char *fname, FILE *out)
   pending = readbuf(cipher, BUFFSIZE, f, 0);
   dec_blocks(C, cipher, meta_buf, pending);
   size_t meta_size = read_meta(meta_buf, &size, &basename);
-  meta_size = aligndx(meta_size, KLEN);
+  meta_size = aligndx(meta_size, BLEN);
   if (pending > meta_size) {
     pending -= meta_size;
     if (pending > size)
@@ -126,7 +126,7 @@ void decode_file (crypt_t *C, char *fname, FILE *out)
 
     if (pending == 0)
       break;
-    size_t padded = aligndx(pending, KLEN);
+    size_t padded = aligndx(pending, BLEN);
     readbuf(cipher, padded, f, 1);
     dec_blocks(C, cipher, plain, padded);
     dumpbuf(plain, pending, out);

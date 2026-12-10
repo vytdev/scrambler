@@ -16,9 +16,9 @@ void show_help (char *progname);
 
 int main (int argc, char **argv)
 {
-  int encrypt = 0;
+  int encrypt = 0, genkey = 0;
   char *outfile = NULL;
-  char *keyfile = "rmap.rand";
+  char *keyfile = "key.vkey";
 
 
   struct option long_options[] = {
@@ -26,6 +26,7 @@ int main (int argc, char **argv)
     {"encrypt",   no_argument,        NULL, 'e'},
     {"output",    required_argument,  NULL, 'o'},
     {"key",       required_argument,  NULL, 'k'},
+    {"gen-key",   no_argument,        &genkey, 1},
     {0,0,0,0},
   };
 
@@ -54,27 +55,6 @@ int main (int argc, char **argv)
     }
   }
 
-  if (optind >= argc) {
-    fprintf(stderr, "%s: please specify a file.\n", argv[0]);
-    print_usage(argv[0]);
-    return 1;
-  }
-  char *fname = argv[optind];
-
-
-  /* read keyfile */
-  char keybuf[KEYSIZE];
-  FILE *keyfp = fopen(keyfile, "rb");
-  if (!keyfp) {
-    perror("could not open keyfile");
-    return 1;
-  }
-  if (fread(keybuf, 1, KEYSIZE, keyfp) != KEYSIZE) {
-    perror("could not read keyfile or insufficient bytes");
-    return 1;
-  }
-  fclose(keyfp);
-
   /* open output file */
   FILE *out = stdout;
   if (outfile) {
@@ -85,13 +65,48 @@ int main (int argc, char **argv)
     }
   }
 
+  static char keybuf[KEYSIZE];
+
+  if (genkey) {
+    gen_key(keybuf);
+    if (fwrite(keybuf, 1, KEYSIZE, out) != KEYSIZE) {
+      perror("fwrite");
+      return 1;
+    }
+    fprintf(stderr, "generated key\n");
+    return 0;
+  }
+
+
+  /* encrypt/decrypt */
+  if (optind >= argc) {
+    fprintf(stderr, "%s: please specify a file.\n", argv[0]);
+    print_usage(argv[0]);
+    return 1;
+  }
+  char *fname = argv[optind];
+
+  /* read keyfile */
+  FILE *keyfp = fopen(keyfile, "rb");
+  if (!keyfp) {
+    perror("could not open keyfile");
+    return 1;
+  }
+  if (fread(keybuf, 1, KEYSIZE, keyfp) != KEYSIZE) {
+    if (ferror(keyfp))
+      perror("fread");
+    else
+      fprintf(stderr, "insufficient key bytes\n");
+    return 1;
+  }
+  fclose(keyfp);
+
   /* setup */
   crypt_t *C = (crypt_t*)malloc(sizeof(crypt_t));
   if (!C) {
     perror("could not allocate memory");
     return 1;
   }
-  gen_idxmap(C->idxmap, VAL_A, VAL_B);
   load_key(C, keybuf);
 
 
@@ -107,8 +122,9 @@ int main (int argc, char **argv)
 void print_usage (char *progname)
 {
   fprintf(stderr,
-      "usage: %s [-k|--key KEY] [-o|--output OUTPUT] [-e] FILE\n",
-      progname);
+      "usage: %s [-k|--key KEY] [-o|--output OUTPUT] [-e] FILE\n"
+      "       %s --gen-key [-o|--output OUTPUT]\n",
+      progname, progname);
 }
 
 
@@ -118,16 +134,15 @@ void show_help (char *progname)
   fprintf(stderr, "%s",
       "  -h  --help            Show this help and exit.\n"
       "  -e  --encrypt         Encrypt file. (default is decrypt)\n"
-      "  -k  --key KEY         The key to use. A 64-byte binary.\n"
       "  -o  --output OUTPUT   Write to OUTPUT instead of stdout.\n"
+      "  -k  --key KEY         The key to use. A 64-byte binary.\n"
+      "      --gen-key         Generates a key.\n"
       "\n"
       "Build info:\n"
       "BUFFSIZE= " STR(BUFFSIZE) "\n"
-      "KLEN=     " STR(KLEN)     "\n"
       "VAL_A=    " STR(VAL_A)    "\n"
       "VAL_B=    " STR(VAL_B)    "\n"
       "ROUNDS=   " STR(ROUNDS)   "\n"
-      "KEYSIZE=  " STR(KEYSIZE)  "\n"
       "\n"
       "Not a replacement for vetted algos.\n"
       "DO NOT EXPOSE THIS TO THE PUBLIC\n"

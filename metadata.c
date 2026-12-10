@@ -9,7 +9,7 @@
 
 
 #define MAGICSZ 16
-char magic[MAGICSZ] = "\x01VYT\x03\x7fSCRAMBLE\xff\xfe";
+const char magic[] = "\x01VYT\x03\x7fSCRAMBLE\xff\xfe";
 // first 16 bytes
 
 
