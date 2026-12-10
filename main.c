@@ -145,6 +145,6 @@ void show_help (char *progname)
       "ROUNDS=   " STR(ROUNDS)   "\n"
       "\n"
       "Not a replacement for vetted algos.\n"
-      "DO NOT EXPOSE THIS TO THE PUBLIC\n"
+      "Report bugs to https://github.com/vytdev/scrambler\n"
       );
 }
