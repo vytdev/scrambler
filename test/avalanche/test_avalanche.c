@@ -73,7 +73,10 @@ crypt_t *new_test_key (char *fname, int index)
   }
   else
     gen_key(keybuf);
-  load_key(&C, keybuf);
+  if (load_key(&C, keybuf) != 0) {
+    fprintf(stderr, "malformed key\n");
+    exit(1);
+  }
   return &C;
 }
 
