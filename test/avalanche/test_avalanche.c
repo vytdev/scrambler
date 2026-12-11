@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <unistd.h>
 
 #define BITS (BLEN * 8)
 #define PLAINTEXTS 12000
@@ -13,7 +14,7 @@
 #define sac_pos(i,j) (((i) * BITS) + (j))
 
 
-void sample_one_plaintext (crypt_t *C,
+void sample_plaintext (crypt_t *C,
         uint8_t *hmdists, int *sac_map)
 {
   char plain[BLEN];
@@ -61,12 +62,14 @@ crypt_t *new_test_key (char *fname, int index)
       if (ferror(f))
         perror("fread");
       else
-        fprintf(stderr, "insufficient key bytes at index %d (pos: %d)\n",
+        fprintf(stderr, "insufficient key bytes at idx:%d (pos:%d)\n",
                   index, index * KEYSIZE);
       exit(1);
     }
     fclose(f);
     key_is_from_file = 1;
+    printf("loaded key: %s idx:%d (pos:%d)\n\n",
+          fname, index, index * KEYSIZE);
   }
   else
     gen_key(keybuf);
@@ -171,11 +174,15 @@ void hmdist_stats (uint8_t *hdbuf)
 }
 
 
+
+#define is_within(val, basis, margin) \
+  (((basis) - (margin)) <= (val) && (val) <= ((basis) + (margin)))
+
+static float sac[SAC_MAPSIZE];
+
 void sac_stats (int *sac_map)
 {
   /* am i even correct?? */
-  static float sac[SAC_MAPSIZE];
-
   float min = INFINITY;
   float max = .0f;
 
@@ -219,8 +226,33 @@ void sac_stats (int *sac_map)
   fputc('\n', stdout);
 
 
+  /* find weird parts */
+  int weird = 0;
+  const float margin = 0.04f;
+  printf("listing weird parts...\n"
+         "non weird interval:   [%.5f, %.5f]\n",
+         0.5f - margin, 0.5f + margin);
+  fputc('\n', stdout);
+
+  printf("  index   inbit   outbit   percent\n"
+         "  -----   -----   ------   -------\n");
+
+  for (int i = 0; i < SAC_MAPSIZE; i++) {
+    float val = sac[i];
+    if (is_within(val, 0.5f, margin))
+      continue;
+    int inbit = i / BITS;
+    int outbit = i % BITS;
+    printf("   %04x    %3d     %3d     %.5f\n",
+        i, inbit, outbit, val);
+    weird++;
+  }
+
+  fputc('\n', stdout);
+  printf("found %d weird parts!\n", weird);
+
   /* weird key */
-  if (-0.00001 < min && min < +0.00001)
+  if (weird)
     save_weird_key();
 }
 
@@ -228,6 +260,26 @@ void sac_stats (int *sac_map)
 
 int main (int argc, char **argv)
 {
+  char *keyfile = NULL;
+  int index = 0;
+
+  int opt;
+  while ((opt = getopt(argc, argv, "k:i:")) != -1) {
+    switch (opt) {
+      case 'k':
+        keyfile = optarg;
+        break;
+      case 'i':
+        index = strtol(optarg, NULL, 10);
+        break;
+      case '?':
+        fprintf(stderr, "usage: %s [-k KEYFILE] [-i INDEX]\n",
+              argv[0]);
+        return 1;
+    }
+  }
+
+
   uint8_t *hdbuf = (uint8_t*)malloc(HD_SAMPSIZE);
   int *sacbuf = (int*)malloc(SAC_MAPSIZE * sizeof(int));
 
@@ -239,11 +291,12 @@ int main (int argc, char **argv)
   memset(hdbuf,  0, HD_SAMPSIZE);
   memset(sacbuf, 0, SAC_MAPSIZE * sizeof(int));
 
-  crypt_t *C = new_test_key(
-        argc > 1 ? argv[1] : NULL,
-        argc > 2 ? strtol(argv[2], NULL, 10) : 0);
-  for (int i = 0; i < PLAINTEXTS; i++)
-    sample_one_plaintext(C, hdbuf + i * BITS, sacbuf);
+  crypt_t *C = new_test_key(keyfile, index);
+  for (int i = 0; i < PLAINTEXTS; i++) {
+    sample_plaintext(C, hdbuf + i * BITS, sacbuf);
+    if ((i+1) % 8 == 0)
+      fprintf(stderr, "[done  %5d/%-5d]\r", i+1, PLAINTEXTS);
+  }
 
   hmdist_stats(hdbuf);
   sac_stats(sacbuf);
