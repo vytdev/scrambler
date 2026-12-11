@@ -100,8 +100,9 @@ void hmdist_stats (uint8_t *hdbuf)
   double ptext_stdev = .0;
   double std_error;
 
-  const double confidence = 97.5;
-  double z_critical = 2.2414;    /* 97.5% confidence */
+  const double confidence = 95.0;
+  double t_critical = 1.9601617;    /* 95% confidence, (two-tailed)
+                                    df = PLAINTEXTS - 1 */
 
   double margin;
   double ci_low;
@@ -123,7 +124,7 @@ void hmdist_stats (uint8_t *hdbuf)
   std_error  = ptext_stdev / sqrt(PLAINTEXTS);
   printf("std. error:          %.9lf\n", std_error);
 
-  margin  = z_critical * std_error;
+  margin  = t_critical * std_error;
   ci_low  = mean - margin;
   ci_high = mean + margin;
 
@@ -141,8 +142,8 @@ void sac_stats (int *sac_map)
 
   float min = INFINITY;
   float max = .0f;
-  float mean = .0f;
-  float stdev = .0f;
+
+  double mean = .0f;
 
   for (int i = 0; i < SAC_MAPSIZE; i++) {
     float val = (float)sac_map[i] / PLAINTEXTS;
@@ -154,12 +155,27 @@ void sac_stats (int *sac_map)
 
   mean /= SAC_MAPSIZE;
 
-  for (int i = 0; i < SAC_MAPSIZE; i++)
-    stdev += powf(sac[i] - mean, 2.0f);
-  stdev = sqrtf(stdev / SAC_MAPSIZE);
+  double stdev = .0f;
+  double mad = .0f;
+  double rmsd = .0f;
 
-  printf("mean SAC:            %.5f\n", mean);
-  printf("stdev. SAC:          %.5f\n", stdev);
+  for (int i = 0; i < SAC_MAPSIZE; i++) {
+    double diff_mean = sac[i] - mean;
+    double diff_ideal = sac[i] - 0.5;
+
+    stdev += diff_mean * diff_mean;
+    mad += fabs(diff_mean);
+    rmsd += diff_ideal * diff_ideal;
+  }
+
+  stdev = sqrt(stdev / SAC_MAPSIZE);
+  mad /= SAC_MAPSIZE;
+  rmsd = sqrt(rmsd / SAC_MAPSIZE);
+
+  printf("mean SAC:            %.5lf\n", mean);
+  printf("stdev. SAC:          %.5lf\n", stdev);
+  printf("mad. SAC:            %.5lf\n", mad);
+  printf("rmsd. SAC (ideal):   %.5lf\n", rmsd);
   fputc('\n', stdout);
 
   printf("min SAC:             %.5f\n", min);
