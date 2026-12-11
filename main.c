@@ -146,6 +146,15 @@ void show_help (char *progname)
       "VAL_A=    " STR(VAL_A)    "\n"
       "VAL_B=    " STR(VAL_B)    "\n"
       "ROUNDS=   " STR(ROUNDS)   "\n"
+
+#ifdef DISABLE_IV
+"DISABLE_IV\n"
+#endif
+
+#ifdef DISABLE_CBC
+"DISABLE_CBC\n"
+#endif
+
       "\n"
       "Not a replacement for vetted algos.\n"
       "Report bugs to https://github.com/vytdev/scrambler\n"

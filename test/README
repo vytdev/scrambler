@@ -1,0 +1,9 @@
+use binstat to test freq dists of ciphertext
+
+https://github.com/vytdev/binstat
+
+
+
+test/avalanche/      Related to testing the avalanche effect.
+
+test/zeroes.vyt      Generated with IV = 0.
