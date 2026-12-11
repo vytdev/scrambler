@@ -3,33 +3,7 @@ interpretation:
   CI should have BITS/2 (64) in it
   mean HD is ideally 64
   mean SAC is ideally 0.50
-  rmsd SAC is the stdev from 0.50
-
-
-there are instances this appear:
-
-  plaintexts:          12000
-  bit flip samples:    1536000
-
-  mean HD:             60.24110
-  stdev. HD:           5.57234
-
-  min HD:              33
-  max HD:              88
-
-  stdev ptext means:   0.481234595
-  std. error:          0.004393051
-  95.0% conf. CI:      [60.23249, 60.24971]
-
-  mean SAC:            0.47063
-  stdev. SAC:          0.11753
-  mad. SAC:            0.05522
-  rmsd. SAC (ideal):   0.12115
-
-  min SAC:             0.00000
-  max SAC:             0.61808
-
-
+  rmsd SAC is the stdev from 0.5
 
 
 another nice test
@@ -54,3 +28,6 @@ another nice test
 
   min SAC:             0.48358
   max SAC:             0.51842
+
+
+problem-N.txt shows the output of keys (index N) behaving weirdly
