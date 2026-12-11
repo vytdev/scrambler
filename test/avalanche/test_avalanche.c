@@ -38,7 +38,7 @@ void sample_one_plaintext (crypt_t *C,
         char val = (xored >> ch_bit) & 1;
         int outbit = byte * 8 + ch_bit;
 
-        hmdists[outbit] += val;
+        hmdists[inbit] += val;
         sac_map[sac_pos(inbit, outbit)] += val;
       }
     }
@@ -82,7 +82,7 @@ void hmdist_stats (uint8_t *hdbuf)
     stdev += pow(hdbuf[i] - mean, 2.0);
   stdev /= HD_SAMPSIZE;
   stdev = sqrt(stdev);
-  printf("stdev.:              %.5lf\n", stdev);
+  printf("stdev. HD:           %.5lf\n", stdev);
 
   fputc('\n', stdout);
 
@@ -116,7 +116,7 @@ void hmdist_stats (uint8_t *hdbuf)
     /* append to ptext_stdev */
     ptext_stdev += pow(part_mean - mean, 2.0);
   }
-  ptext_stdev /= PLAINTEXTS;
+  ptext_stdev /= PLAINTEXTS - 1;
   ptext_stdev  = sqrt(ptext_stdev);
   printf("stdev ptext means:   %.9lf\n", ptext_stdev);
 
@@ -139,9 +139,10 @@ void sac_stats (int *sac_map)
   /* am i even correct?? */
   static float sac[SAC_MAPSIZE];
 
-  float mean = .0;
-  float min = INT32_MAX;
-  float max = 0;
+  float min = INFINITY;
+  float max = .0f;
+  float mean = .0f;
+  float stdev = .0f;
 
   for (int i = 0; i < SAC_MAPSIZE; i++) {
     float val = (float)sac_map[i] / PLAINTEXTS;
@@ -153,10 +154,16 @@ void sac_stats (int *sac_map)
 
   mean /= SAC_MAPSIZE;
 
-  printf("SAC mean:            %.5f\n", mean);
-  printf("SAC min:             %.5f\n", min);
-  printf("SAC max:             %.5f\n", max);
+  for (int i = 0; i < SAC_MAPSIZE; i++)
+    stdev += powf(sac[i] - mean, 2.0f);
+  stdev = sqrtf(stdev / SAC_MAPSIZE);
 
+  printf("mean SAC:            %.5f\n", mean);
+  printf("stdev. SAC:          %.5f\n", stdev);
+  fputc('\n', stdout);
+
+  printf("min SAC:             %.5f\n", min);
+  printf("max SAC:             %.5f\n", max);
   fputc('\n', stdout);
 }
 
