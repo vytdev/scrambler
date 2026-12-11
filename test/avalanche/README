@@ -31,3 +31,7 @@ another nice test
 
 
 problem-N.txt shows the output of keys (index N) behaving weirdly
+
+NOTE: applying bit rotation across all the bits of a block (unlike
+      before when I was js doing it per-byte) somehow fixed the weird
+      behaviour of ./anomalous_key.vkey (look at 63cb6c85)
