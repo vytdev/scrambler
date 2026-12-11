@@ -5,52 +5,53 @@ interpretation:
   mean SAC is ideally 0.50
   rmsd SAC is the stdev from 0.50
 
-there are instances these appear, why?
+
+there are instances this appear:
+
+  plaintexts:          12000
+  bit flip samples:    1536000
+
+  mean HD:             60.24110
+  stdev. HD:           5.57234
+
+  min HD:              33
+  max HD:              88
+
+  stdev ptext means:   0.481234595
+  std. error:          0.004393051
+  95.0% conf. CI:      [60.23249, 60.24971]
+
+  mean SAC:            0.47063
+  stdev. SAC:          0.11753
+  mad. SAC:            0.05522
+  rmsd. SAC (ideal):   0.12115
+
+  min SAC:             0.00000
+  max SAC:             0.61808
+
+TODO: save the key whenever this happens
 
 
 
-plaintexts:          12000
-bit flip samples:    1536000
+another nice test
 
-mean HD:             60.24110
-stdev. HD:           5.57234
+  plaintexts:          12000
+  bit flip samples:    1536000
 
-min HD:              33
-max HD:              88
+  mean HD:             64.00528
+  stdev. HD:           5.65919
 
-stdev ptext means:   0.481234595
-std. error:          0.004393051
-95.0% conf. CI:      [60.23249, 60.24971]
+  min HD:              37
+  max HD:              93
 
-mean SAC:            0.47063
-stdev. SAC:          0.11753
-mad. SAC:            0.05522
-rmsd. SAC (ideal):   0.12115
+  stdev ptext means:   0.496310344
+  std. error:          0.004530673
+  95.0% conf. CI:      [63.99640, 64.01416]
 
-min SAC:             0.00000
-max SAC:             0.61808
+  mean SAC:            0.50004
+  stdev. SAC:          0.00461
+  mad. SAC:            0.00368
+  rmsd. SAC (ideal):   0.00461
 
-
-
-
-
-plaintexts:          12000
-bit flip samples:    1536000
-
-mean HD:             64.00528
-stdev. HD:           5.65919
-
-min HD:              37
-max HD:              93
-
-stdev ptext means:   0.496310344
-std. error:          0.004530673
-95.0% conf. CI:      [63.99640, 64.01416]
-
-mean SAC:            0.50004
-stdev. SAC:          0.00461
-mad. SAC:            0.00368
-rmsd. SAC (ideal):   0.00461
-
-min SAC:             0.48358
-max SAC:             0.51842
+  min SAC:             0.48358
+  max SAC:             0.51842
