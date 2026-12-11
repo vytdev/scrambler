@@ -46,14 +46,32 @@ void sample_one_plaintext (crypt_t *C,
 }
 
 
+
+
+static char keybuf[KEYSIZE];
+static crypt_t C;
+
 crypt_t *new_test_key (void)
 {
-  static char keybuf[KEYSIZE];
-  static crypt_t C;
   gen_key(keybuf);
   load_key(&C, keybuf);
   return &C;
 }
+
+void save_weird_key (void)
+{
+  FILE *f = fopen("anomalous_key.vkey", "ab");
+  if (!f) {
+    perror("fopen");
+    exit(1);
+  }
+  if (fwrite(keybuf, 1, KEYSIZE, f) != KEYSIZE) {
+    perror("fwrite");
+    exit(1);
+  }
+  printf("weird key saved!\n");
+}
+
 
 
 
@@ -181,6 +199,11 @@ void sac_stats (int *sac_map)
   printf("min SAC:             %.5f\n", min);
   printf("max SAC:             %.5f\n", max);
   fputc('\n', stdout);
+
+
+  /* weird key */
+  if (-0.00001 < min && min < +0.00001)
+    save_weird_key();
 }
 
 
