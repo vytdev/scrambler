@@ -50,16 +50,34 @@ void sample_one_plaintext (crypt_t *C,
 
 static char keybuf[KEYSIZE];
 static crypt_t C;
+static int key_is_from_file = 0;
 
-crypt_t *new_test_key (void)
+crypt_t *new_test_key (char *fname, int index)
 {
-  gen_key(keybuf);
+  if (fname) {
+    FILE *f = fopen(fname, "rb");
+    fseek(f, index * KEYSIZE, SEEK_SET);
+    if (fread(keybuf, 1, KEYSIZE, f) != KEYSIZE) {
+      if (ferror(f))
+        perror("fread");
+      else
+        fprintf(stderr, "insufficient key bytes at index %d (pos: %d)\n",
+                  index, index * KEYSIZE);
+      exit(1);
+    }
+    fclose(f);
+    key_is_from_file = 1;
+  }
+  else
+    gen_key(keybuf);
   load_key(&C, keybuf);
   return &C;
 }
 
 void save_weird_key (void)
 {
+  if (key_is_from_file)
+    return;
   FILE *f = fopen("anomalous_key.vkey", "ab");
   if (!f) {
     perror("fopen");
@@ -221,7 +239,9 @@ int main (int argc, char **argv)
   memset(hdbuf,  0, HD_SAMPSIZE);
   memset(sacbuf, 0, SAC_MAPSIZE * sizeof(int));
 
-  crypt_t *C = new_test_key();
+  crypt_t *C = new_test_key(
+        argc > 1 ? argv[1] : NULL,
+        argc > 2 ? strtol(argv[2], NULL, 10) : 0);
   for (int i = 0; i < PLAINTEXTS; i++)
     sample_one_plaintext(C, hdbuf + i * BITS, sacbuf);
 
