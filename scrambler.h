@@ -33,14 +33,14 @@ typedef struct {
 
 
 /* see: crypt.c */
-void sub_buf (crypt_t *C, char *buf);
-void invsub_buf (crypt_t *C, char *buf);
+void sub_buf (char *buf, char *stab);
 char diff_buf (char *buf);
 char add_buf (char *buf);
 void permute_buffer (crypt_t *C, char *buf);
 void resolve_buffer (crypt_t *C, char *buf);
 void lrotbits_buf (char *buf, int count);
-void rrotbits_buf (char *buf, int count);
+#define rrotbits_buf(buf, count) \
+    (lrotbits_buf(buf, 128 - ((count) & 127)))
 void apply_xor (crypt_t *C, char *buf, int shift);
 void enc_buf (crypt_t *C, char *buf);
 void dec_buf (crypt_t *C, char *buf);
