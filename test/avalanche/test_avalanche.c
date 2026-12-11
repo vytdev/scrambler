@@ -1,68 +1,186 @@
 #include "../../scrambler.h"
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 
 #define BITS (BLEN * 8)
-#define PLAINTEXTS 1000
-#define SAMPLES (PLAINTEXTS * BITS)
+#define PLAINTEXTS 12000
+
+#define HD_SAMPSIZE (PLAINTEXTS * BITS)
+#define SAC_MAPSIZE (BITS * BITS)
+
+#define sac_pos(i,j) (((i) * BITS) + (j))
 
 
-uint8_t hamming_dist (char *a, char *b)
-{
-  uint8_t dist = 0;
-  for (int i = 0; i < BLEN; i++) {
-    char val = a[i] ^ b[i];
-    for (int j = 0; j < 8; j++)
-      dist += (val >> j) & 1;
-  }
-  return dist;
-}
-
-
-uint8_t flip_one_bit (crypt_t *C, char *orig_cipher, char *plain, int bit)
-{
-  char copy[BLEN];
-  memcpy(copy, plain, BLEN);
-  copy[bit / 8] ^= 1 << (bit % 8);
-  enc_buf(C, copy);
-  return hamming_dist(orig_cipher, copy);
-}
-
-
-void sample_one_plaintext (crypt_t *C, uint8_t *samples)
+void sample_one_plaintext (crypt_t *C,
+        uint8_t *hmdists, int *sac_map)
 {
   char plain[BLEN];
   char cipher[BLEN];
+  char copy[BLEN];
 
   gen_random_vals(plain, BLEN);
   memcpy(cipher, plain, BLEN);
   enc_buf(C, cipher);
 
-  for (int i = 0; i < BITS; i++)
-    samples[i] = flip_one_bit(C, cipher, plain, i);
+  /* flip each bit, individually, from plain */
+  for (int inbit = 0; inbit < BITS; inbit++) {
+    memcpy(copy, plain, BLEN);
+    copy[inbit / 8] ^= 1 << (inbit % 8);
+    enc_buf(C, copy);
+
+    /* record how many bits has changed */
+    for (int byte = 0; byte < BLEN; byte++) {
+      char xored = cipher[byte] ^ copy[byte];
+
+      for (int ch_bit = 0; ch_bit < 8; ch_bit++) {
+        char val = (xored >> ch_bit) & 1;
+        int outbit = byte * 8 + ch_bit;
+
+        hmdists[outbit] += val;
+        sac_map[sac_pos(inbit, outbit)] += val;
+      }
+    }
+  }
+}
+
+
+crypt_t *new_test_key (void)
+{
+  static char keybuf[KEYSIZE];
+  static crypt_t C;
+  gen_key(keybuf);
+  load_key(&C, keybuf);
+  return &C;
 }
 
 
 
-static uint8_t samplebuf[SAMPLES];
-static char keybuf[KEYSIZE];
-static crypt_t C;
+
+void hmdist_stats (uint8_t *hdbuf)
+{
+  printf("plaintexts:          %u\n", PLAINTEXTS);
+  printf("bit flip samples:    %u\n", HD_SAMPSIZE);
+  fputc('\n', stdout);
+
+
+  double mean = .0;
+  double stdev = .0;
+
+  uint8_t min_hd = 255;
+  uint8_t max_hd = 0;
+
+
+  /* general stats */
+  for (int i = 0; i < HD_SAMPSIZE; i++)
+    mean += hdbuf[i];
+  mean /= HD_SAMPSIZE;
+  printf("mean HD:             %.5lf\n", mean);
+
+  for (int i = 0; i < HD_SAMPSIZE; i++)
+    stdev += pow(hdbuf[i] - mean, 2.0);
+  stdev /= HD_SAMPSIZE;
+  stdev = sqrt(stdev);
+  printf("stdev.:              %.5lf\n", stdev);
+
+  fputc('\n', stdout);
+
+  for (int i = 0; i < HD_SAMPSIZE; i++) {
+    uint8_t val = hdbuf[i];
+    if (val > max_hd) max_hd = val;
+    if (val < min_hd) min_hd = val;
+  }
+  printf("min HD:              %u\n", min_hd);
+  printf("max HD:              %u\n", max_hd);
+
+  fputc('\n', stdout);
+
+
+  double ptext_stdev = .0;
+  double std_error;
+
+  const double confidence = 97.5;
+  double z_critical = 2.2414;    /* 97.5% confidence */
+
+  double margin;
+  double ci_low;
+  double ci_high;
+
+
+  for (int i = 0; i < HD_SAMPSIZE; ) {
+    double part_mean = .0;
+    for (int k = 0; k < BITS; k++)
+      part_mean += hdbuf[i++];
+    part_mean /= BITS;
+    /* append to ptext_stdev */
+    ptext_stdev += pow(part_mean - mean, 2.0);
+  }
+  ptext_stdev /= PLAINTEXTS;
+  ptext_stdev  = sqrt(ptext_stdev);
+  printf("stdev ptext means:   %.9lf\n", ptext_stdev);
+
+  std_error  = ptext_stdev / sqrt(PLAINTEXTS);
+  printf("std. error:          %.9lf\n", std_error);
+
+  margin  = z_critical * std_error;
+  ci_low  = mean - margin;
+  ci_high = mean + margin;
+
+  printf("%.1lf%% conf. CI:      [%.5lf, %.5lf]\n",
+        confidence, ci_low, ci_high);
+
+  fputc('\n', stdout);
+}
+
+
+void sac_stats (int *sac_map)
+{
+  /* am i even correct?? */
+  static float sac[SAC_MAPSIZE];
+
+  float mean = .0;
+  float min = INT32_MAX;
+  float max = 0;
+
+  for (int i = 0; i < SAC_MAPSIZE; i++) {
+    float val = (float)sac_map[i] / PLAINTEXTS;
+    if (val < min) min = val;
+    if (val > max) max = val;
+    sac[i] = val;
+    mean += val;
+  }
+
+  mean /= SAC_MAPSIZE;
+
+  printf("SAC mean:            %.5f\n", mean);
+  printf("SAC min:             %.5f\n", min);
+  printf("SAC max:             %.5f\n", max);
+
+  fputc('\n', stdout);
+}
+
 
 
 int main (int argc, char **argv)
 {
-  FILE *out = fopen("hmdist_samples.bin", "wb");
-  if (!out) {
-    perror("fopen");
+  uint8_t *hdbuf = (uint8_t*)malloc(HD_SAMPSIZE);
+  int *sacbuf = (int*)malloc(SAC_MAPSIZE * sizeof(int));
+
+  if (!hdbuf || !sacbuf) {
+    perror("malloc");
     return 1;
   }
 
-  gen_key(keybuf);
-  load_key(&C, keybuf);
-  for (int i = 0; i < PLAINTEXTS; i++)
-    sample_one_plaintext(&C, samplebuf + i * BITS);
+  memset(hdbuf,  0, HD_SAMPSIZE);
+  memset(sacbuf, 0, SAC_MAPSIZE * sizeof(int));
 
-  fwrite(samplebuf, 1, SAMPLES, out);
-  fclose(out);
+  crypt_t *C = new_test_key();
+  for (int i = 0; i < PLAINTEXTS; i++)
+    sample_one_plaintext(C, hdbuf + i * BITS, sacbuf);
+
+  hmdist_stats(hdbuf);
+  sac_stats(sacbuf);
+
   return 0;
 }

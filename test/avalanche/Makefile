@@ -4,19 +4,15 @@ RM= rm -rf
 BASE= ../..
 
 EXEC= test_avalanche
-HMDIST_SAMPLES= hmdist_samples.bin
 
 
-default: $(HMDIST_SAMPLES)
-	./hmdist_stats.py
+default: $(EXEC)
+	./$^
 
 .PHONY: default clean
 
 clean:
-	$(RM) $(EXEC) $(HMDIST_SAMPLES)
-
-$(HMDIST_SAMPLES): $(EXEC)
-	./$^
+	$(RM) $(EXEC)
 
 $(EXEC): test_avalanche.o $(BASE)/crypt.o $(BASE)/key.o
 	$(CC) $(LDFLAGS) -o $@ $^ -lm
